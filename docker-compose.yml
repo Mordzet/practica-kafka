@@ -1,0 +1,70 @@
+services:
+  kafka-broker-1:
+    image: confluentinc/cp-kafka:latest
+    container_name: kafka-broker-1
+    environment:
+      KAFKA_KRAFT_MODE: "true"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_NODE_ID: 1
+      CLUSTER_ID: "q1Sh-9_ISia_zwGINzRvyQ"
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,PLAINTEXT_INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka-broker-1:29092"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT_INTERNAL"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka-broker-1:9093"
+
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 15
+
+  kafka-init:
+    image: confluentinc/cp-kafka:latest
+    container_name: kafka-init
+    depends_on:
+      kafka-broker-1:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        kafka-topics --bootstrap-server kafka-broker-1:29092 --create --if-not-exists --topic test1 --partitions 1 --replication-factor 1
+        kafka-topics --bootstrap-server kafka-broker-1:29092 --create --if-not-exists --topic votos-eurovision --partitions 3 --replication-factor 1
+        kafka-topics --bootstrap-server kafka-broker-1:29092 --create --if-not-exists --topic telemetria-iot --partitions 1 --replication-factor 1
+        kafka-topics --bootstrap-server kafka-broker-1:29092 --create --if-not-exists --topic telemetria-bruta --partitions 1 --replication-factor 1
+        kafka-topics --bootstrap-server kafka-broker-1:29092 --create --if-not-exists --topic alertas-criticas --partitions 1 --replication-factor 1
+        echo "Topics disponibles:"
+        kafka-topics --bootstrap-server kafka-broker-1:29092 --list
+
+  mongodb:
+    image: mongo:7
+    container_name: kafka-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  mongo-express:
+    image: mongo-express:latest
+    container_name: kafka-mongo-express
+    depends_on:
+      - mongodb
+    environment:
+      ME_CONFIG_MONGODB_URL: "mongodb://mongodb:27017/"
+      ME_CONFIG_BASICAUTH: "false"
+    ports:
+      - "8081:8081"
+
+volumes:
+  kafka-data:
+  mongo-data:

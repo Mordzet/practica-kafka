@@ -31,6 +31,15 @@ Repositorio con la resolución práctica del módulo de **Apache Kafka** (modo K
 
 ---
 
+### Panel Streamlit (`app_streamlit.py`)
+Panel web para ejecutar y ver la práctica guiada y las 3 actividades desde el navegador: estado de Kafka/MongoDB, envío y lectura de votos por partición, enriquecimiento IoT, pipeline de alertas y análisis agregado.
+
+```bash
+streamlit run app_streamlit.py   # http://localhost:8501
+```
+
+---
+
 ## Puesta en Marcha Rápida
 
 ### 1. Levantar infraestructura Docker

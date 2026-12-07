@@ -1,4 +1,4 @@
-﻿"""
+"""
 Panel Streamlit para la práctica de Apache Kafka.
 
 Ejecutar:
@@ -7,6 +7,8 @@ Ejecutar:
 """
 import json
 import random
+import time
+import warnings
 import zlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -30,6 +32,8 @@ TOPICS = {
     "telemetria-bruta": 1,
     "alertas-criticas": 1,
 }
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 st.set_page_config(page_title="Práctica Kafka", page_icon="📡", layout="wide")
 
@@ -83,13 +87,30 @@ class BackendReal:
             bootstrap_servers=KAFKA,
             group_id=group_id,
             auto_offset_reset="earliest",
-            consumer_timeout_ms=3000,
+            enable_auto_commit=False,
             value_deserializer=lambda m: json.loads(m.decode("utf-8")),
             key_deserializer=lambda k: k.decode("utf-8") if k else None,
         )
-        salida = [Mensaje(m.topic, m.partition, m.offset, m.key, m.value) for m in consumer]
+        salida = []
+        # 1) Esperar a que el grupo reciba sus particiones (puede tardar unos segundos)
+        limite = time.time() + 15
+        while not consumer.assignment() and time.time() < limite:
+            for recs in consumer.poll(timeout_ms=500).values():
+                salida.extend(recs)
+        # 2) Leer hasta que no queden mensajes pendientes
+        vacios = 0
+        while vacios < 2:
+            lote = consumer.poll(timeout_ms=1000)
+            if not lote:
+                vacios += 1
+                continue
+            vacios = 0
+            for recs in lote.values():
+                salida.extend(recs)
+        if group_id is not None and salida:
+            consumer.commit()   # guardar el offset del consumer group
         consumer.close()
-        return salida
+        return [Mensaje(m.topic, m.partition, m.offset, m.key, m.value) for m in salida]
 
     def guardar(self, coleccion, docs):
         from pymongo import MongoClient
